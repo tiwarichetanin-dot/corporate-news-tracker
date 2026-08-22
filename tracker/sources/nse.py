@@ -8,6 +8,7 @@ page and the announcements page before the API is called.
 from __future__ import annotations
 
 import logging
+from datetime import date, timedelta
 from typing import Any
 
 from tracker.models import Announcement, clean_text, truncate
@@ -47,15 +48,37 @@ class NSESource(Source):
 
         session = new_session({"Referer": BOOTSTRAP_URL})
         self._bootstrap(session)
-        payload = get_json(
+
+        # Without a date range NSE returns only the latest 20 filings, so a busy
+        # half hour would overflow the window. Ask for the lookback range, and
+        # fall back to the undated call if the dated form is not honoured.
+        today = date.today()
+        start = today - timedelta(days=max(self.config.lookback_days, 0))
+        dated = {
+            "index": "equities",
+            "from_date": start.strftime("%d-%m-%Y"),
+            "to_date": today.strftime("%d-%m-%Y"),
+        }
+
+        announcements: list[Announcement] = []
+        try:
+            announcements = self.parse(self._get(session, dated))
+        except SourceError as exc:
+            log.warning("NSE rejected the dated request (%s); retrying without dates", exc)
+
+        if not announcements:
+            announcements = self.parse(self._get(session, {"index": "equities"}))
+        return announcements
+
+    def _get(self, session, params: dict[str, str]):
+        return get_json(
             session,
             API_URL,
-            params={"index": "equities"},
+            params=params,
             timeout=self.config.request_timeout,
             # A 401/403 mid-run usually means the cookie jar expired; re-prime it.
             on_retry=lambda: self._bootstrap(session, quiet=True),
         )
-        return self.parse(payload)
 
     def _bootstrap(self, session, quiet: bool = False) -> None:
         """Pick up the cookies NSE requires before it will answer the API."""

@@ -66,3 +66,42 @@ def test_details_are_truncated_to_the_configured_limit(config, bse_payload):
     item = BSESource(config).parse(bse_payload)[0]
     assert len(item.details) <= 40
     assert item.details.endswith("…")
+
+
+def test_nse_falls_back_to_the_undated_call_when_the_range_returns_nothing(config, nse_payload, monkeypatch):
+    """NSE ignores the date range on some responses; the undated call must still run."""
+    source = NSESource(config)
+    calls = []
+
+    def fake_get(session, params):
+        calls.append(params)
+        return [] if "from_date" in params else nse_payload
+
+    monkeypatch.setattr(source, "_bootstrap", lambda *a, **k: None)
+    monkeypatch.setattr(source, "_get", fake_get)
+    monkeypatch.setattr("tracker.sources.nse.new_session", lambda *a, **k: object())
+
+    items = source.fetch()
+
+    assert len(calls) == 2
+    assert "from_date" in calls[0] and "to_date" in calls[0]
+    assert "from_date" not in calls[1]
+    assert len(items) == 3
+
+
+def test_nse_keeps_the_dated_results_when_they_are_present(config, nse_payload, monkeypatch):
+    source = NSESource(config)
+    calls = []
+
+    def fake_get(session, params):
+        calls.append(params)
+        return nse_payload
+
+    monkeypatch.setattr(source, "_bootstrap", lambda *a, **k: None)
+    monkeypatch.setattr(source, "_get", fake_get)
+    monkeypatch.setattr("tracker.sources.nse.new_session", lambda *a, **k: object())
+
+    items = source.fetch()
+
+    assert len(calls) == 1          # no second, undated call
+    assert len(items) == 3

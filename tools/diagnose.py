@@ -1,4 +1,4 @@
-"""Print exactly what NSE and BSE send back, so parsing can be fixed against reality.
+r"""Print exactly what NSE and BSE send back, so parsing can be fixed against reality.
 
 Run:  python tools\diagnose.py       (Windows)
       python tools/diagnose.py       (Mac/Linux)
