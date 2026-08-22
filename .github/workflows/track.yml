@@ -1,9 +1,18 @@
 name: Track NSE/BSE announcements
 
+# The schedule is deliberately OFF.
+#
+# Two reasons. NSE blocks most cloud/datacentre IP ranges, and GitHub's runners
+# are usually among them, so this is a poor host for the fetcher regardless.
+# And a scheduled run without the repository secrets set fails every time and
+# emails the owner, which is exactly what it did for seven runs straight.
+#
+# To turn it on: add the GOOGLE_SHEETS_ID and GOOGLE_SERVICE_ACCOUNT_JSON
+# secrets under Settings > Secrets and variables > Actions, then uncomment the
+# two schedule lines below.
 on:
-  schedule:
-    # Every 30 minutes. GitHub may delay scheduled runs under load.
-    - cron: "*/30 * * * *"
+  # schedule:
+  #   - cron: "*/30 * * * *"
   workflow_dispatch:
 
 concurrency:
@@ -22,17 +31,36 @@ jobs:
           python-version: "3.11"
           cache: pip
 
-      - run: pip install -r requirements.txt
+      # Without this the job fails on every run when the secrets are absent.
+      # A missing configuration is a reason to skip, not to raise an alarm.
+      - name: Check the credentials are configured
+        id: creds
+        env:
+          SHEET_ID: ${{ secrets.GOOGLE_SHEETS_ID }}
+          SERVICE_ACCOUNT: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$SHEET_ID" ] || [ -z "$SERVICE_ACCOUNT" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipped - set the GOOGLE_SHEETS_ID and GOOGLE_SERVICE_ACCOUNT_JSON secrets to enable this workflow."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
 
-      # Best-effort: the sheet itself is the source of truth for de-duplication,
-      # this just saves a read on every run.
+      - name: Install dependencies
+        if: steps.creds.outputs.ready == 'true'
+        run: pip install -r requirements.txt
+
+      # Best-effort only: the sheet itself is the source of truth for
+      # de-duplication, so a cache miss cannot cause duplicate rows.
       - uses: actions/cache@v4
+        if: steps.creds.outputs.ready == 'true'
         with:
           path: .state
           key: tracker-state-${{ github.run_id }}
           restore-keys: tracker-state-
 
       - name: Check for new announcements
+        if: steps.creds.outputs.ready == 'true'
         env:
           GOOGLE_SHEETS_ID: ${{ secrets.GOOGLE_SHEETS_ID }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}

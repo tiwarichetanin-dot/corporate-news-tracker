@@ -83,21 +83,23 @@ python -m tracker --loop
 **B. cron** — see `deploy/crontab.example`. One run per invocation, nothing to
 keep alive.
 
-**C. GitHub Actions** — `.github/workflows/track.yml` runs on a `*/30 * * * *`
-schedule. Add two repository secrets under **Settings → Secrets and variables →
-Actions**:
+**C. GitHub Actions** — `.github/workflows/track.yml` exists but its schedule is
+**switched off**, and it should usually stay that way. Two reasons:
 
-| Secret | Value |
-| --- | --- |
-| `GOOGLE_SHEETS_ID` | the sheet id from the URL |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | the entire contents of `service-account.json` |
+- NSE blocks most cloud/datacentre IP ranges, and GitHub's runners are commonly
+  among them. BSE is usually fine, but a half-working tracker is worse than a
+  local one.
+- A scheduled run with no secrets configured fails on every firing and emails
+  the repository owner. That is what it did, every 30 minutes, until the
+  schedule was commented out.
 
-One caveat worth knowing before you rely on option C: **NSE blocks a lot of
-cloud/datacenter IP ranges**, and GitHub's runners are often among them. BSE is
-usually fine. If NSE returns 401/403 from Actions but works from your laptop,
-that is the reason — run it from a machine or VPS with a residential/Indian IP
-(option A or B) instead. GitHub also delays scheduled runs under load, so a
-30-minute cron there is "roughly every 30 minutes", not exact.
+To enable it anyway: add `GOOGLE_SHEETS_ID` and `GOOGLE_SERVICE_ACCOUNT_JSON`
+under **Settings → Secrets and variables → Actions**, then uncomment the two
+`schedule` lines at the top of the workflow. Without those secrets the job now
+skips with a notice instead of failing.
+
+GitHub also delays scheduled runs under load, so a 30-minute cron there is
+"roughly every 30 minutes", not exact.
 
 ## How duplicates are avoided
 
