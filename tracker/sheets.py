@@ -1,0 +1,167 @@
+"""Google Sheets destination."""
+
+from __future__ import annotations
+
+import json
+import logging
+from datetime import datetime
+from typing import Iterable, Sequence
+
+from tracker.config import Config, ConfigError
+from tracker.models import Announcement
+
+log = logging.getLogger(__name__)
+
+SCOPES = [
+    "https://www.googleapis.com/auth/spreadsheets",
+    "https://www.googleapis.com/auth/drive.file",
+]
+
+HEADER = [
+    "Announcement ID",
+    "Exchange",
+    "Company Name",
+    "Symbol / Scrip Code",
+    "What Happened",
+    "Category",
+    "Details",
+    "Announcement Time (IST)",
+    "Announcement Time (ISO)",
+    "Link",
+    "Recorded At",
+]
+
+ID_COLUMN = 1  # 1-based, matches "Announcement ID"
+
+
+def format_row(announcement: Announcement, config: Config, recorded_at: datetime | None = None) -> list[str]:
+    """Flatten one announcement into the sheet's column order."""
+    recorded_at = recorded_at or datetime.now(config.tz)
+    when = announcement.announced_at
+    return [
+        announcement.key,
+        announcement.exchange,
+        announcement.company,
+        announcement.ticker,
+        announcement.headline,
+        announcement.category,
+        announcement.details,
+        when.strftime("%d-%b-%Y %H:%M:%S") if when else "",
+        when.isoformat() if when else "",
+        announcement.url,
+        recorded_at.strftime("%d-%b-%Y %H:%M:%S"),
+    ]
+
+
+class SheetWriter:
+    """Appends announcement rows to a worksheet, newest run last."""
+
+    def __init__(self, config: Config) -> None:
+        self.config = config
+        self._worksheet = None
+
+    # -- connection -------------------------------------------------------
+    def _credentials(self):
+        try:
+            from google.oauth2.service_account import Credentials
+        except ImportError as exc:  # pragma: no cover - dependency guard
+            raise ConfigError(
+                "google-auth is not installed. Run: pip install -r requirements.txt"
+            ) from exc
+
+        if self.config.service_account_json:
+            try:
+                info = json.loads(self.config.service_account_json)
+            except json.JSONDecodeError as exc:
+                raise ConfigError("GOOGLE_SERVICE_ACCOUNT_JSON is not valid JSON") from exc
+            return Credentials.from_service_account_info(info, scopes=SCOPES)
+        return Credentials.from_service_account_file(self.config.service_account_file, scopes=SCOPES)
+
+    def worksheet(self):
+        """Open (and if needed create) the target worksheet, once per process."""
+        if self._worksheet is not None:
+            return self._worksheet
+
+        try:
+            import gspread
+        except ImportError as exc:  # pragma: no cover - dependency guard
+            raise ConfigError(
+                "gspread is not installed. Run: pip install -r requirements.txt"
+            ) from exc
+
+        client = gspread.authorize(self._credentials())
+        try:
+            if self.config.spreadsheet_id:
+                spreadsheet = client.open_by_key(self.config.spreadsheet_id)
+            else:
+                spreadsheet = client.open_by_url(self.config.spreadsheet_url)
+        except Exception as exc:  # noqa: BLE001 - turn API errors into actionable advice
+            raise ConfigError(
+                f"Could not open the spreadsheet ({exc}). Check GOOGLE_SHEETS_ID and make sure the "
+                "sheet is shared with the service account's client_email as an Editor."
+            ) from exc
+
+        try:
+            worksheet = spreadsheet.worksheet(self.config.worksheet_name)
+        except Exception:  # noqa: BLE001 - gspread raises WorksheetNotFound
+            log.info("Creating worksheet %r", self.config.worksheet_name)
+            worksheet = spreadsheet.add_worksheet(
+                title=self.config.worksheet_name, rows=1000, cols=len(HEADER)
+            )
+
+        self._ensure_header(worksheet)
+        self._worksheet = worksheet
+        return worksheet
+
+    def _ensure_header(self, worksheet) -> None:
+        existing = worksheet.row_values(1)
+        if existing == HEADER:
+            return
+        if not any(existing):
+            worksheet.update(values=[HEADER], range_name="A1")
+            try:
+                worksheet.freeze(rows=1)
+                worksheet.format(
+                    f"A1:{chr(ord('A') + len(HEADER) - 1)}1",
+                    {"textFormat": {"bold": True}},
+                )
+            except Exception:  # noqa: BLE001 - cosmetic only
+                log.debug("Header formatting skipped", exc_info=True)
+            return
+        log.warning(
+            "Worksheet %r has an unexpected header row; appending anyway in column order: %s",
+            self.config.worksheet_name,
+            ", ".join(HEADER),
+        )
+
+    # -- reads / writes ---------------------------------------------------
+    def existing_keys(self) -> set[str]:
+        """Announcement IDs already in the sheet, used to reconcile lost state."""
+        values = self.worksheet().col_values(ID_COLUMN)
+        return {v.strip() for v in values[1:] if v and v.strip()}
+
+    def append(self, announcements: Sequence[Announcement]) -> int:
+        """Append rows in chronological order. Returns the number of rows written."""
+        if not announcements:
+            return 0
+        recorded_at = datetime.now(self.config.tz)
+        rows = [format_row(a, self.config, recorded_at) for a in announcements]
+        self.worksheet().append_rows(
+            rows,
+            value_input_option="USER_ENTERED",
+            insert_data_option="INSERT_ROWS",
+            table_range="A1",
+        )
+        return len(rows)
+
+
+def render_console(announcements: Iterable[Announcement]) -> str:
+    """A readable dump used by --dry-run."""
+    lines = []
+    for a in announcements:
+        when = a.announced_at.strftime("%d-%b-%Y %H:%M:%S") if a.announced_at else "unknown time"
+        lines.append(f"[{a.exchange}] {when}  {a.company} ({a.ticker or 'n/a'})")
+        lines.append(f"         {a.headline}")
+        if a.url:
+            lines.append(f"         {a.url}")
+    return "\n".join(lines)

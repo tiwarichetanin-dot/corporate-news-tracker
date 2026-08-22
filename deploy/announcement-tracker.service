@@ -1,0 +1,20 @@
+# systemd unit for the built-in 30-minute loop.
+#   sudo cp deploy/announcement-tracker.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now announcement-tracker
+[Unit]
+Description=NSE/BSE corporate announcement tracker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tracker
+WorkingDirectory=/opt/corporate-news-tracker
+EnvironmentFile=/opt/corporate-news-tracker/.env
+ExecStart=/opt/corporate-news-tracker/.venv/bin/python -m tracker --loop
+Restart=always
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target

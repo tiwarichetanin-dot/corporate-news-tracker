@@ -1,0 +1,9 @@
+# Check NSE + BSE every 30 minutes and append new filings to the sheet.
+# Install with:  crontab -e
+#
+# Adjust the paths to match your checkout.
+*/30 * * * * cd /opt/corporate-news-tracker && /opt/corporate-news-tracker/.venv/bin/python -m tracker >> /var/log/announcement-tracker.log 2>&1
+
+# Market-hours only (09:00-18:00 IST, Mon-Fri) -- uncomment instead of the line
+# above if you don't want overnight checks. Assumes the host clock is IST.
+# */30 9-18 * * 1-5 cd /opt/corporate-news-tracker && /opt/corporate-news-tracker/.venv/bin/python -m tracker >> /var/log/announcement-tracker.log 2>&1

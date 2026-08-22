@@ -1,0 +1,38 @@
+[
+  {
+    "symbol": "RELIANCE",
+    "desc": "Board Meeting Intimation",
+    "attchmntFile": "https://nsearchives.nseindia.com/corporate/RELIANCE_22082026143512.pdf",
+    "attchmntText": "Intimation of Board Meeting to be held on 29-Aug-2026 to consider and approve the unaudited financial results for the quarter ended 30-Jun-2026.",
+    "exchdisstime": "22-Aug-2026 14:35:12",
+    "sm_name": "Reliance Industries Limited",
+    "sm_isin": "INE002A01018",
+    "an_dt": "2026-08-22 14:35:12",
+    "sort_date": "2026-08-22 14:35:12",
+    "seq_id": "1180921",
+    "smIndustry": "Refineries",
+    "csvName": "Equities"
+  },
+  {
+    "symbol": "INFY",
+    "desc": "Change in Directors/ Key Managerial Personnel",
+    "attchmntFile": "https://nsearchives.nseindia.com/corporate/INFY_22082026121004.pdf",
+    "attchmntText": "<p>Resignation of Mr. A. Kumar as Chief Financial Officer with effect from 31-Aug-2026.</p>",
+    "exchdisstime": "22-Aug-2026 12:10:04",
+    "sm_name": "Infosys Limited",
+    "an_dt": "2026-08-22 12:10:04",
+    "seq_id": "1180903",
+    "smIndustry": "Computers - Software",
+    "csvName": "Equities"
+  },
+  {
+    "symbol": "TATAMOTORS",
+    "desc": "Acquisition",
+    "attchmntFile": "",
+    "attchmntText": "Acquisition",
+    "exchdisstime": "21-Aug-2026 17:45:00",
+    "sm_name": "Tata Motors Limited",
+    "seq_id": "1180755",
+    "csvName": "Equities"
+  }
+]

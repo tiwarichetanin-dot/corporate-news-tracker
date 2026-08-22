@@ -1,0 +1,36 @@
+{
+  "Table": [
+    {
+      "NEWSID": "3f2b1a90-77c1-4b0e-9a11-6c2f8de41111",
+      "SCRIP_CD": 500325,
+      "SLONGNAME": "Reliance Industries Ltd",
+      "NEWSSUB": "Board Meeting Intimation for Consideration of Unaudited Results",
+      "HEADLINE": "<B>RELIANCE INDUSTRIES LTD.</B> has informed BSE that a meeting of the Board of Directors will be held on 29-Aug-2026.",
+      "MORE": "Reliance Industries Ltd has informed BSE that the meeting of the Board of Directors of the Company is scheduled on 29/08/2026, to consider and approve the unaudited financial results.",
+      "CATEGORYNAME": "Board Meeting",
+      "SUBCATNAME": "Board Meeting Intimation",
+      "DT_TM": "2026-08-22T14:36:02.000",
+      "DissemDT": "2026-08-22T14:36:20.000",
+      "NEWS_DT": "2026-08-22T00:00:00",
+      "ATTACHMENTNAME": "3f2b1a90-77c1-4b0e-9a11-6c2f8de41111.pdf",
+      "PDFFLAG": 1,
+      "NSURL": "",
+      "TotalPageCnt": 2
+    },
+    {
+      "NEWSID": "8b41cd22-1f0a-49aa-bb44-90ac71e52222",
+      "SCRIP_CD": 532540,
+      "SLONGNAME": "Tata Consultancy Services Ltd",
+      "NEWSSUB": "Announcement under Regulation 30 (LODR)-Allotment",
+      "HEADLINE": "Allotment of equity shares under the employee stock option scheme.",
+      "MORE": "The Allotment Committee has approved the allotment of 12,500 equity shares of Re. 1 each pursuant to the exercise of stock options.",
+      "CATEGORYNAME": "Company Update",
+      "SUBCATNAME": "Allotment",
+      "DT_TM": "2026-08-22T09:15:44.000",
+      "DissemDT": "2026-08-22T09:16:01.000",
+      "ATTACHMENTNAME": "8b41cd22-1f0a-49aa-bb44-90ac71e52222.pdf",
+      "PDFFLAG": 1
+    }
+  ],
+  "Table1": [{ "ROWCNT": 2 }]
+}
