@@ -19,6 +19,7 @@ log = logging.getLogger(__name__)
 HOME_URL = "https://www.nseindia.com/"
 BOOTSTRAP_URL = "https://www.nseindia.com/companies-listing/corporate-filings-announcements"
 API_URL = "https://www.nseindia.com/api/corporate-announcements"
+BOOTSTRAP_TIMEOUT = 8  # seconds; the bootstrap is optional, so never wait long for it
 
 DATE_FORMATS = (
     "%d-%b-%Y %H:%M:%S",
@@ -81,15 +82,21 @@ class NSESource(Source):
         )
 
     def _bootstrap(self, session, quiet: bool = False) -> None:
-        """Pick up the cookies NSE requires before it will answer the API."""
+        """Pick up the cookies NSE requires before it will answer the API.
+
+        Entirely best-effort: the API often answers an uncookied session, and
+        these pages sometimes hang or 403 for non-browser clients. A short
+        timeout keeps a stalled bootstrap from adding a minute to every run.
+        """
+        timeout = min(self.config.request_timeout, BOOTSTRAP_TIMEOUT)
         for url in (HOME_URL, BOOTSTRAP_URL):
             try:
-                session.get(url, timeout=self.config.request_timeout)
+                session.get(url, timeout=timeout)
             except Exception as exc:  # noqa: BLE001 - bootstrap is best-effort
                 if not quiet:
-                    log.warning("NSE bootstrap request to %s failed: %s", url, exc)
+                    log.debug("NSE bootstrap request to %s failed: %s", url, exc)
         if not session.cookies:
-            log.warning("NSE handed out no cookies; the API call may be rejected")
+            log.debug("NSE handed out no cookies; trying the API anyway")
 
     def parse(self, payload: Any) -> list[Announcement]:
         rows = _rows(payload)
