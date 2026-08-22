@@ -45,7 +45,7 @@ class NSESource(Source):
         if self.fixture is not None:
             return self.parse(self._load_fixture())
 
-        session = new_session({"Referer": BOOTSTRAP_URL, "Host": "www.nseindia.com"})
+        session = new_session({"Referer": BOOTSTRAP_URL})
         self._bootstrap(session)
         payload = get_json(
             session,
