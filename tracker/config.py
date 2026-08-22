@@ -50,7 +50,11 @@ class Config:
         try:
             tz = ZoneInfo(tz_name)
         except Exception as exc:  # noqa: BLE001 - surface a clear config error
-            raise ConfigError(f"Unknown TRACKER_TIMEZONE {tz_name!r}") from exc
+            raise ConfigError(
+                f"Unknown timezone {tz_name!r}. On Windows this usually means the timezone "
+                "database is missing rather than the name being wrong -- install it with: "
+                "python -m pip install tzdata"
+            ) from exc
 
         raw_sources = _env("TRACKER_SOURCES", "nse,bse").lower()
         sources = tuple(s.strip() for s in raw_sources.split(",") if s.strip())
