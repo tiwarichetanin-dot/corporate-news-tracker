@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from tracker import __version__
-from tracker.config import Config, ConfigError
+from tracker.config import Config, ConfigError, load_env_file
 from tracker.tracker import Tracker
 
 log = logging.getLogger("tracker")
@@ -50,13 +50,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--source",
         action="append",
         choices=["nse", "bse"],
-        help="Only check this exchange (repeatable). Defaults to both.",
+        help="Which exchange to check (repeatable). Defaults to NSE.",
     )
     parser.add_argument(
         "--lookback-days",
         type=int,
         default=None,
-        help="How far back to ask BSE for announcements (default: 2).",
+        help="How many days back to fetch (default: 2).",
     )
     parser.add_argument(
         "--fixtures",
@@ -64,6 +64,17 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Read recorded payloads from this directory instead of calling the exchanges "
              "(use tests/fixtures to verify the pipeline offline).",
+    )
+    parser.add_argument(
+        "--explain",
+        action="store_true",
+        help="Run the reading layer even on a dry run. Costs money; use --max-analyse to cap it.",
+    )
+    parser.add_argument(
+        "--max-analyse",
+        type=int,
+        default=None,
+        help="Read at most this many filings this run (default 60). Use a small number to test.",
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="Debug logging.")
     return parser
@@ -85,16 +96,21 @@ def _apply_overrides(config: Config, args: argparse.Namespace) -> Config:
         config.interval_minutes = args.interval_minutes
     if args.lookback_days is not None:
         config.lookback_days = args.lookback_days
+    if args.max_analyse is not None:
+        config.max_to_analyse = args.max_analyse
     return config
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     configure_logging(args.verbose)
+    load_env_file()          # secrets come from .env, never from the code
 
     try:
         config = _apply_overrides(Config.from_env(), args)
         tracker = Tracker(config, dry_run=args.dry_run, fixtures_dir=args.fixtures)
+        if args.explain:
+            tracker.explain = True
     except ConfigError as exc:
         log.error("%s", exc)
         return 2

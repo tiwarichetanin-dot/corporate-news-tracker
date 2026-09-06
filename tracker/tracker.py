@@ -6,9 +6,14 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from datetime import date, datetime
+
+from tracker.analyst import Analyst
+from tracker.brief import BriefStore
 from tracker.config import Config
 from tracker.models import Announcement
-from tracker.sheets import SheetWriter, render_console
+from tracker import rules
+from tracker.sheets import SheetWriter, render_brief, render_console
 from tracker.sources import build_sources
 from tracker.sources.base import SourceError
 from tracker.state import SeenStore
@@ -21,12 +26,21 @@ class RunResult:
     fetched: int = 0
     new: int = 0
     written: int = 0
+    dropped: int = 0            # binned by the rules as procedural
+    off_watchlist: int = 0      # real news, just not about a company being watched
+    read: int = 0               # filings the analyst actually read
+    focus_rows: int = 0         # rows on the Focus tab afterwards
     per_source: dict[str, int] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
     announcements: list[Announcement] = field(default_factory=list)
 
     def summary(self) -> str:
         parts = [f"fetched {self.fetched}", f"new {self.new}", f"written {self.written}"]
+        if self.dropped or self.read:
+            parts.append(
+                f"filtered {self.dropped} noise + {self.off_watchlist} off-list, "
+                f"read {self.read}, focus {self.focus_rows}"
+            )
         if self.per_source:
             detail = ", ".join(f"{k}={v}" for k, v in self.per_source.items())
             parts.append(f"({detail})")
@@ -49,6 +63,11 @@ class Tracker:
             config.validate_for_sheets()
             self.writer = SheetWriter(config)
         self._reconciled = False
+
+        self.analyst = Analyst(config)
+        self.brief = BriefStore(Path(config.state_file).parent / "brief.json")
+        self._watchlist: set[str] | None = None
+        self.explain = not dry_run   # dry runs stay free unless asked otherwise
 
     def reconcile_with_sheet(self) -> int:
         """Seed the local state from the IDs already in the sheet.
@@ -92,6 +111,90 @@ class Tracker:
             log.info("%s returned %s announcement(s)", source.exchange, len(items))
         return collected, counts, errors
 
+    def watchlist(self) -> set[str]:
+        """Tickers being watched. Empty means every company."""
+        if self._watchlist is None:
+            if self.writer is None:
+                self._watchlist = set()
+            else:
+                try:
+                    self._watchlist = self.writer.read_watchlist()
+                except Exception as exc:  # noqa: BLE001 - never block a run on this
+                    log.warning("Could not read the watchlist (%s); watching everything", exc)
+                    self._watchlist = set()
+        return self._watchlist
+
+    def shortlist(self, announcements):
+        """Apply the free filters. Returns (survivors_with_events, dropped, off_list)."""
+        kept, judge, dropped = rules.partition(announcements)
+        survivors = kept + judge
+
+        watching = self.watchlist()
+        if watching:
+            on_list = [(a, v) for a, v in survivors if a.ticker.upper() in watching]
+            off_list = len(survivors) - len(on_list)
+            survivors = on_list
+        else:
+            off_list = 0
+
+        return survivors, len(dropped), off_list
+
+    def build_brief(self, fresh: list[Announcement], result: RunResult) -> None:
+        """Filter, read, and rewrite the Focus tab."""
+        survivors, dropped, off_list = self.shortlist(fresh)
+        result.dropped, result.off_watchlist = dropped, off_list
+        log.info(
+            "%s new -> %s after rules and watchlist (%s procedural, %s off-list)",
+            len(fresh), len(survivors), dropped, off_list,
+        )
+
+        if survivors and self.explain and self.analyst.available:
+            analyses = self.analyst.analyse([a for a, _ in survivors])
+            result.read = len(analyses)
+            for announcement, verdict in survivors:
+                analysis = analyses.get(announcement.key)
+                if analysis is not None:
+                    self.brief.add(announcement, analysis, verdict.event)
+            if analyses:
+                self.brief.save()
+        elif survivors and not self.analyst.available:
+            log.warning(
+                "%s filing(s) need reading but ANTHROPIC_API_KEY is not set", len(survivors)
+            )
+
+        if self.writer is not None:
+            result.focus_rows = self._write_focus()
+        elif self.explain:
+            # Dry run: there is no sheet to write to, so show the brief here.
+            day = self.brief.latest_day()
+            if day is not None:
+                top = self.brief.top_for(
+                    day, self.config.focus_size, self.config.min_focus_score
+                )
+                print(render_brief(top))
+                result.focus_rows = len(top)
+
+    def _write_focus(self) -> int:
+        # Follow the data, not the machine clock -- see BriefStore.latest_day.
+        today = self.brief.latest_day() or datetime.now(self.config.tz).date()
+        top = self.brief.top_for(today, self.config.focus_size, self.config.min_focus_score)
+        rows = []
+        for n, item in enumerate(top, start=1):
+            when = item.announced_at[11:19] if len(item.announced_at) >= 19 else ""
+            rows.append([
+                n, item.score, item.signal.title(), item.company, item.ticker,
+                item.plain_english, item.why_it_matters, item.event, when, item.url,
+            ])
+
+        seen_today = self.brief.count_for(today)
+        subtitle = (
+            f"{len(rows)} shown of {seen_today} filing(s) read today. "
+            f"Everything else is on the {self.config.worksheet_name} tab."
+        )
+        assert self.writer is not None
+        self.writer.write_focus(rows, subtitle)
+        return len(rows)
+
     def run_once(self) -> RunResult:
         self.reconcile_with_sheet()
         collected, counts, errors = self.collect()
@@ -114,6 +217,7 @@ class Tracker:
         if self.dry_run:
             print(render_console(fresh))
             log.info("Dry run: %s new announcement(s) not written", len(fresh))
+            self.build_brief(fresh, result)
             return result
 
         assert self.writer is not None
@@ -121,5 +225,7 @@ class Tracker:
         for announcement in fresh:
             self.state.add(announcement.key)
         self.state.save()
-        log.info("Appended %s row(s) to the sheet", result.written)
+        log.info("Appended %s row(s) to the archive", result.written)
+
+        self.build_brief(fresh, result)
         return result

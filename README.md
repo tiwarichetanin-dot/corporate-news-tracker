@@ -1,13 +1,25 @@
 # Corporate News Tracker
 
-Checks the NSE and BSE announcement feeds every 30 minutes and appends any new
-corporate filing to a Google Sheet — one row per announcement, with the company
-name, what happened, and the time the exchange disseminated it.
+Watches NSE corporate announcements, throws away the procedural noise, has
+Claude read what is left, and writes a short daily brief to a Google Sheet.
 
-```
-Announcement ID | Exchange | Company Name | Symbol / Scrip Code | What Happened |
-Category | Details | Announcement Time (IST) | Announcement Time (ISO) | Link | Recorded At
-```
+Three tabs in one spreadsheet:
+
+| Tab | What it is |
+| --- | --- |
+| **Focus** | Today's most material filings, ranked, each explained in one sentence |
+| **Announcements** | Every filing, unfiltered -- the archive and audit trail |
+| **Watchlist** | Tickers you care about, typed in by you. Empty means watch everything |
+
+The pipeline is a funnel. Roughly 1,400 filings a day arrive; event-type rules
+bin the newspaper advertisements and meeting notices for free; your watchlist
+narrows it further; only what survives is read by Claude and scored 1-5. The
+order matters for cost as much as for noise -- reading everything is about
+twenty times the price of reading what is left.
+
+**BSE is not currently connected.** Its API stopped answering the documented
+endpoint; the probes in `tools/` are the work in progress. NSE alone covers
+most large companies, which file the same disclosures to both exchanges.
 
 ## Setup
 

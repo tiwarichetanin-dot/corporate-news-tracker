@@ -1,5 +1,7 @@
 requests>=2.31,<3
 gspread>=6.0,<7
 google-auth>=2.28,<3
+anthropic>=0.40
+python-dotenv>=1.0
 # Windows has no system timezone database, which zoneinfo needs for Asia/Kolkata.
 tzdata; platform_system == "Windows"
